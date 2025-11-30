@@ -1,0 +1,75 @@
+{
+  "Routes": [
+    // Product Service
+    {
+      "DownstreamPathTemplate": "/api/products",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "product_service",
+          "Port": 8080
+        }
+      ],
+      "UpstreamPathTemplate": "/products",
+      "UpstreamHttpMethod": [ "GET", "POST" ]
+    },
+    {
+      "DownstreamPathTemplate": "/api/products/{id}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "product_service",
+          "Port": 8080
+        }
+      ],
+      "UpstreamPathTemplate": "/products/{id}",
+      "UpstreamHttpMethod": [ "GET" ]
+    },
+
+    // Order Service
+    {
+      "DownstreamPathTemplate": "/api/orders",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "order_service",
+          "Port": 8080
+        }
+      ],
+      "UpstreamPathTemplate": "/orders",
+      "UpstreamHttpMethod": [ "GET", "POST" ]
+    },
+
+    // Discount Service
+    {
+      "DownstreamPathTemplate": "/api/discounts",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "discount_service",
+          "Port": 8080
+        }
+      ],
+      "UpstreamPathTemplate": "/discounts",
+      "UpstreamHttpMethod": [ "GET" ]
+    },
+
+    // AI Orchestrator
+    {
+      "DownstreamPathTemplate": "/api/ai/ask",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "ai_orchestrator",
+          "Port": 8080
+        }
+      ],
+      "UpstreamPathTemplate": "/ai/ask",
+      "UpstreamHttpMethod": [ "POST" ],
+      "UpstreamHost": "api_gateway"
+    }
+  ],
+  "GlobalConfiguration": {
+    "BaseUrl": "http://api_gateway:8080"
+  }
+}

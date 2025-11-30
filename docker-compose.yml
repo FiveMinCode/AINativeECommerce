@@ -1,0 +1,168 @@
+version: '3.8'
+
+services:
+  # Infrastructure
+  postgres:
+    image: postgres:16
+    container_name: postgres_db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: ecomm_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d ecomm_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq_bus
+    ports:
+      - "5672:5672" # AMQP port
+      - "15672:15672" # Management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: user
+      RABBITMQ_DEFAULT_PASS: password
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ollama:
+    image: ollama/ollama
+    container_name: ollama_ai
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # ADD THIS ENTRYPOINT COMMAND:
+    entrypoint: /bin/sh
+    command: -c "ollama serve & sleep 5 && ollama pull mistral && wait"
+
+  # .NET Services
+  productservice:
+    container_name: product_service
+    build:
+      context: .
+      dockerfile: ECommerce.ProductService/Dockerfile
+    ports:
+      - "8001:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres_db;Port=5432;Database=ecomm_db;Username=user;Password=password
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  orderservice:
+    container_name: order_service
+    build:
+      context: .
+      dockerfile: ECommerce.OrderService/Dockerfile
+    ports:
+      - "8002:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres_db;Port=5432;Database=ecomm_db;Username=user;Password=password
+      - RabbitMQ__Host=rabbitmq_bus
+      - RabbitMQ__Username=user
+      - RabbitMQ__Password=password
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  discountservice:
+    container_name: discount_service
+    build:
+      context: .
+      dockerfile: ECommerce.DiscountService/Dockerfile
+    ports:
+      - "8003:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres_db;Port=5432;Database=ecomm_db;Username=user;Password=password
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  notificationservice:
+    container_name: notification_service
+    build:
+      context: .
+      dockerfile: ECommerce.NotificationService/Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - RabbitMQ__Host=rabbitmq_bus
+      - RabbitMQ__Username=user
+      - RabbitMQ__Password=password
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  aiorchestrator:
+    container_name: ai_orchestrator
+    build:
+      context: .
+      dockerfile: ECommerce.AIOrchestrator/Dockerfile
+    ports:
+      - "8005:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - Ollama__Url=http://ollama_ai:11434
+      - Ollama__Model=mistral
+      - ServiceUrls__Product=http://product_service:8080
+      - ServiceUrls__Order=http://order_service:8080
+    depends_on:
+      - ollama
+      - productservice
+      - orderservice
+
+  apigateway:
+    container_name: api_gateway
+    build:
+      context: .
+      dockerfile: ECommerce.ApiGateway/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+    depends_on:
+      - productservice
+      - orderservice
+      - discountservice
+      - aiorchestrator
+
+  blazorui:
+    container_name: blazor_ui
+    build:
+      context: .
+      dockerfile: ECommerce.UI/Dockerfile
+    ports:
+      - "8000:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - ApiGatewayUrl=http://api_gateway:8080
+    depends_on:
+      - apigateway
+    volumes:
+      - blazorui_keys:/root/.aspnet/DataProtection-Keys
+
+volumes:
+  postgres_data:
+  ollama_data:
+  blazorui_keys:  

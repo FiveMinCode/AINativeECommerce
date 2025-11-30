@@ -1,0 +1,6 @@
+@ECommerce.AIOrchestrator_HostAddress = http://localhost:5086
+
+GET {{ECommerce.AIOrchestrator_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
